@@ -1,0 +1,1 @@
+basic Flask template project utilizing flask blueprints
