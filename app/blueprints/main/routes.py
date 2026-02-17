@@ -10,6 +10,9 @@ main_bp = Blueprint("main", __name__)
 def hello_world():  # put application's code here
     return 'Hello World!'
 
+@main_bp.route('/index')
+def index():  # put application's code here
+    return 'main index page'
 
 @main_bp.route("/healthz")
 def healthz():

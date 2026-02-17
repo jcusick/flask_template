@@ -1,14 +1,44 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <body>
     <h1>Register</h1>
+
+    {% if error %}
+        <p style="color:red">{{ error }}</p>
+    {% endif %}
+
     <form method="post">
-      <label>Email <input name="email" type="email" required></label><br>
-      <label>Password <input name="password" type="password" required></label><br>
-      <label>Display name <input name="display_name" type="text"></label><br>
-      <button type="submit">Create account</button>
+        <label>
+            Email
+            <input name="email"
+                   type="email"
+                   value="{{ request.form.email or '' }}"
+                   required>
+        </label>
+        <br>
+
+        <label>
+            Password
+            <input name="password"
+                   type="password"
+                   required>
+        </label>
+        <br>
+
+        <label>
+            Display name
+            <input name="display_name"
+                   type="text"
+                   value="{{ request.form.display_name or '' }}">
+        </label>
+        <br>
+
+        <button type="submit">Create account</button>
     </form>
-    {% if error %}<p style="color:red">{{ error }}</p>{% endif %}
+
+    <p>
+        Already have an account?
+        <a href="{{ url_for('auth.login') }}">Login</a>
+    </p>
 </body>
 </html>

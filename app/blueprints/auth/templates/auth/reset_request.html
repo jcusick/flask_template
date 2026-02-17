@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+</head>
+<body>
+
+    <h1>Reset password</h1>
+    <form method="post">
+      <label>Email <input name="email" type="email" required></label><br>
+      <button type="submit">Send reset link</button>
+    </form>
+    <p>If the email exists, you'll get a reset link.</p>
+    {% if message %}<p>{{ message }}</p>{% endif %}
+</body>
+</html>

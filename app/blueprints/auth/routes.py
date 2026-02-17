@@ -1,20 +1,10 @@
-from flask import current_app, request, session, redirect, url_for, render_template, render_template_string
+from flask import current_app, request, session, redirect, url_for, render_template
 from werkzeug.security import generate_password_hash, check_password_hash
+import secrets
+from .helpers import _hash_token, _to_sqlite_dt, _utc_now
 
 from . import auth_bp
-
-# --- Minimal inline templates so you can test immediately ---
-# Replace these with real templates later.
-REGISTER_HTML = """
-<h1>Register</h1>
-<form method="post">
-  <label>Email <input name="email" type="email" required></label><br>
-  <label>Password <input name="password" type="password" required></label><br>
-  <label>Display name <input name="display_name" type="text"></label><br>
-  <button type="submit">Create account</button>
-</form>
-{% if error %}<p style="color:red">{{ error }}</p>{% endif %}
-"""
+from datetime import timedelta
 
 def _db():
     return current_app.db
@@ -28,7 +18,7 @@ def get_current_user():
 
 @auth_bp.get("/register")
 def register_form():
-    return render_template_string(REGISTER_HTML, error=None)
+    return render_template("auth/register.html", error=None)
 
 @auth_bp.post("/register")
 def register_post():
@@ -37,12 +27,12 @@ def register_post():
     display_name = (request.form.get("display_name") or "").strip() or None
 
     if not email or not password:
-        return render_template_string(REGISTER_HTML, error="Email and password are required."), 400
+        return render_template("auth/register.html", error="Email and password are required."), 400
 
     # Check if user already exists
     existing = _db().execute("SELECT id FROM users WHERE email = ?", email)
     if existing:
-        return render_template_string(REGISTER_HTML, error="Email already registered."), 400
+        return render_template("auth/register.html", error="Email already registered."), 400
 
     # Create user
     _db().execute(
@@ -113,3 +103,101 @@ from flask import current_app
 @auth_bp.get("/debug-template-paths")
 def debug_template_paths():
     return {"searchpath": current_app.jinja_loader.searchpath}
+
+@auth_bp.get("/password-reset")
+def password_reset_request_form():
+    # You can use render_template("auth/password_reset_request.html") later
+    return render_template("auth/reset_request.html", message=None)
+
+@auth_bp.post("/password-reset")
+def password_reset_request_post():
+    email = (request.form.get("email") or "").strip().lower()
+
+    # Always respond the same to avoid email enumeration
+    generic_msg = "If the email exists, you'll get a reset link."
+
+    if not email:
+        return render_template("auth/reset_request.html", message=generic_msg)
+
+    # Find user by email
+    rows = current_app.db.execute("SELECT id FROM users WHERE email = ?", email)
+    if not rows:
+        return render_template("auth/reset_request.html", message=generic_msg)
+
+    user_id = rows[0]["id"]
+
+    # Create one-time token, store only hash
+    token = secrets.token_urlsafe(32)
+    token_hash = _hash_token(token)
+
+    expires_at = _to_sqlite_dt(_utc_now() + timedelta(minutes=30))
+
+    current_app.db.execute(
+        "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)",
+        user_id, token_hash, expires_at
+    )
+
+    # For now: print link to console (dev mode)
+    reset_link = url_for("auth.password_reset_form", token=token, _external=True)
+    current_app.logger.warning("PASSWORD RESET LINK for %s: %s", email, reset_link)
+
+    return render_template("auth/reset_request.html", message=generic_msg)
+
+
+@auth_bp.get("/password-reset/<token>")
+def password_reset_form(token: str):
+    # You can validate token here and show friendly error if invalid/expired
+    return render_template("auth/reset_form.html", error=None)
+
+@auth_bp.post("/password-reset/<token>")
+def password_reset_post(token: str):
+    new_password = request.form.get("password") or ""
+    if len(new_password) < 8:
+        return render_template("auth/reset_form.html", error="Password must be at least 8 characters.")
+
+    token_hash = _hash_token(token)
+    now = _to_sqlite_dt(_utc_now())
+
+    # Find token record, ensure not used and not expired
+    rows = current_app.db.execute("""
+        SELECT id, user_id, expires_at, used_at
+        FROM password_reset_tokens
+        WHERE token_hash = ?
+        LIMIT 1
+    """, token_hash)
+
+    if not rows:
+        return render_template("auth/reset_form.html", error="Invalid or expired reset link."), 400
+
+    rec = rows[0]
+    if rec["used_at"] is not None:
+        return render_template("auth/reset_form.html", error="This reset link has already been used."), 400
+
+    # Expiry check (string compare works with ISO timestamps if consistent)
+    if rec["expires_at"] <= now:
+        return render_template("auth/reset_form.html", error="Reset link expired. Request a new one."), 400
+
+    user_id = rec["user_id"]
+
+    # Update password hash in auth_identities (provider=password)
+    pw_hash = generate_password_hash(new_password)
+    updated = current_app.db.execute("""
+        UPDATE auth_identities
+        SET password_hash = ?
+        WHERE user_id = ? AND provider = 'password'
+    """, pw_hash, user_id)
+
+    if updated == 0:
+        # Edge case: user exists but no password identity
+        return render_template("auth/reset_form.html", error="Password identity not found for this account."), 500
+
+    # Mark token as used (one-time)
+    current_app.db.execute(
+        "UPDATE password_reset_tokens SET used_at = ? WHERE id = ?",
+        now, rec["id"]
+    )
+
+    # Optional: log them in automatically
+    session["user_id"] = user_id
+
+    return redirect(url_for("main.index"))
