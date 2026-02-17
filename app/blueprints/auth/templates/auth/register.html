@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<body>
+    <h1>Register</h1>
+    <form method="post">
+      <label>Email <input name="email" type="email" required></label><br>
+      <label>Password <input name="password" type="password" required></label><br>
+      <label>Display name <input name="display_name" type="text"></label><br>
+      <button type="submit">Create account</button>
+    </form>
+    {% if error %}<p style="color:red">{{ error }}</p>{% endif %}
+</body>
+</html>

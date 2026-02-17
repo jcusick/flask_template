@@ -6,6 +6,7 @@ from flask_session import Session
 from app.database import get_db, apply_sqlite_migrations
 
 
+
 def create_app():
     app = Flask(__name__)
 
@@ -14,8 +15,6 @@ def create_app():
     app.config["SESSION_PERMANENT"] = False
     app.config["SESSION_TYPE"] = "filesystem"
     Session(app)
-
-
 
     # Configure logging
     logging.basicConfig(
@@ -26,15 +25,13 @@ def create_app():
     app.db = get_db()
     apply_sqlite_migrations(app.db)
 
-
-
     # Register blueprints
     from app.blueprints.main import main_bp
+    from app.blueprints.auth import auth_bp
     app.register_blueprint(main_bp)
+    app.register_blueprint(auth_bp)
 
     return app
 
-
 # This is what PythonAnywhere will import
 app = create_app()
-

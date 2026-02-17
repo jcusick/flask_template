@@ -1,5 +1,6 @@
 # app/main/routes.py
 from flask import Blueprint, current_app, jsonify, redirect, render_template
+from app.blueprints.auth.helpers import login_required
 
 
 main_bp = Blueprint("main", __name__)
@@ -34,3 +35,8 @@ def health():
     except Exception as e:
         return jsonify(ok=False, error=str(e)), 500
 
+
+@main_bp.get("/protected")
+@login_required
+def protected():
+    return jsonify(ok=True, message="You are logged in.")
